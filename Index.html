@@ -1,0 +1,665 @@
+# ハーモニック円周率シンセサイザー (Pi-Synth)
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Harmonic Pi-Synth | 音楽理論に基づく円周率シンセ</title>
+<style>
+  :root {
+    --bg: #07070d;
+    --panel: rgba(18, 18, 30, 0.85);
+    --cyan: #00f3ff;
+    --magenta: #ff007f;
+    --gold: #ffd700;
+    --text: #e2e8f0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    overflow-x: hidden;
+  }
+  .container {
+    width: 100%;
+    max-width: 780px;
+    background: var(--panel);
+    border: 1px solid rgba(0, 243, 255, 0.25);
+    border-radius: 20px;
+    padding: 20px;
+    box-shadow: 0 0 40px rgba(0, 243, 255, 0.12), inset 0 0 20px rgba(255, 0, 127, 0.05);
+    backdrop-filter: blur(12px);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    padding-bottom: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  h1 {
+    font-size: 1.3rem;
+    letter-spacing: 2px;
+    background: linear-gradient(90deg, var(--cyan), #a855f7, var(--magenta));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-transform: uppercase;
+  }
+  .chord-badge {
+    background: rgba(0, 243, 255, 0.12);
+    border: 1px solid var(--cyan);
+    color: var(--cyan);
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: bold;
+    letter-spacing: 1px;
+    box-shadow: 0 0 10px rgba(0, 243, 255, 0.3);
+  }
+  .visualizer-wrap {
+    position: relative;
+    width: 100%;
+    height: 220px;
+    background: radial-gradient(circle at center, #111326 0%, #05050a 100%);
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .digit-overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    pointer-events: none;
+  }
+  .current-digit {
+    font-size: 3.5rem;
+    font-weight: 800;
+    color: #fff;
+    text-shadow: 0 0 20px var(--cyan), 0 0 40px var(--magenta);
+    line-height: 1;
+    transition: transform 0.08s ease;
+  }
+  .note-label {
+    font-size: 0.85rem;
+    color: var(--gold);
+    letter-spacing: 2px;
+    margin-top: 4px;
+    font-weight: 600;
+  }
+  .pi-stream {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(0,0,0,0.5);
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-family: 'Courier New', monospace;
+    font-size: 1.15rem;
+    overflow: hidden;
+    white-space: nowrap;
+    border: 1px solid rgba(255,255,255,0.05);
+  }
+  .pi-past { color: #64748b; }
+  .pi-now {
+    color: var(--cyan);
+    font-weight: bold;
+    font-size: 1.4rem;
+    text-shadow: 0 0 10px var(--cyan);
+    padding: 0 4px;
+  }
+  .pi-future { color: #cbd5e1; opacity: 0.85; }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .control-group {
+    background: rgba(255,255,255,0.03);
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.06);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  label {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    display: flex;
+    justify-content: space-between;
+  }
+  select, input[type="range"] {
+    width: 100%;
+    background: #0f111a;
+    color: #fff;
+    border: 1px solid rgba(0,243,255,0.3);
+    border-radius: 6px;
+    padding: 6px;
+    font-size: 0.85rem;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"] {
+    padding: 0;
+    accent-color: var(--cyan);
+  }
+  .btn-row {
+    display: flex;
+    gap: 12px;
+  }
+  button {
+    flex: 1;
+    padding: 14px;
+    border: none;
+    border-radius: 12px;
+    font-size: 1rem;
+    font-weight: bold;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+  #playBtn {
+    background: linear-gradient(135deg, var(--cyan), #3b82f6);
+    color: #05050a;
+    box-shadow: 0 4px 20px rgba(0, 243, 255, 0.35);
+  }
+  #playBtn:hover { transform: translateY(-2px); box-shadow: 0 6px 25px rgba(0, 243, 255, 0.55); }
+  #playBtn.playing {
+    background: linear-gradient(135deg, var(--magenta), #f43f5e);
+    color: #fff;
+    box-shadow: 0 4px 20px rgba(255, 0, 127, 0.4);
+  }
+  #resetBtn {
+    flex: 0.35;
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  #resetBtn:hover { background: rgba(255,255,255,0.15); }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>Harmonic π Synth</h1>
+    <div class="chord-badge" id="chordDisplay">CHORD: Fm9</div>
+  </header>
+
+  <div class="visualizer-wrap" id="visWrap">
+    <canvas id="canvas"></canvas>
+    <div class="digit-overlay">
+      <div class="current-digit" id="digitDisplay">3</div>
+      <div class="note-label" id="noteDisplay">READY</div>
+    </div>
+  </div>
+
+  <div class="pi-stream">
+    <span class="pi-past" id="piPast"></span>
+    <span class="pi-now" id="piNow">3</span>
+    <span class="pi-future" id="piFuture">.141592653589793238462643383279...</span>
+  </div>
+
+  <div class="controls">
+    <div class="control-group">
+      <label>Scale / Mood</label>
+      <select id="scaleSelect">
+        <option value="fm_penta">F Minor Pentatonic (王道・外れなし)</option>
+        <option value="dorian">F Dorian (都会的・おしゃれ)</option>
+        <option value="ryukyu">琉球音階 / Hirajoshi (神秘的・和風)</option>
+        <option value="lydian">Ab Lydian (浮遊感・宇宙)</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>Style / Genre</label>
+      <select id="genreSelect">
+        <option value="chillhop">Lo-Fi / Chillhop (心地よいビート)</option>
+        <option value="synthwave">Cyber Synthwave (疾走アルペジオ)</option>
+        <option value="ambient">Cosmic Ambient (幻想的パッド)</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label><span>Tempo (BPM)</span> <span id="bpmVal">115</span></label>
+      <input type="range" id="bpmSlider" min="75" max="155" value="115">
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button id="playBtn">▶ PLAY π HARMONY</button>
+    <button id="resetBtn">↺ RESET</button>
+  </div>
+</div>
+
+<script>
+// 円周率 500桁
+const PI_DIGITS = "314159265358979323846264338327950288419716939937510582097494459230781640628620899862803482534211706798214808651328230664709384460955058223172535940812848111745028410270193852110555964462294895493038196442881097566593344612847564823378678316527120190914564856692346034861045432664821339360726024914127372458700660631558817488152092096282925409171536436789259036001133053054882046652138414695194151160943305727036575959195309218611738193261179310511854807446237996274956735188575272489122793818301194912";
+
+// 0〜9の10個の数字を「絶対に不協和音にならない2オクターブの10音」にマッピング
+const SCALES = {
+  fm_penta: {
+    // F3, Ab3, Bb3, C4, Eb4, F4, Ab4, Bb4, C5, Eb5
+    notes: [174.61, 207.65, 233.08, 261.63, 311.13, 349.23, 415.30, 466.16, 523.25, 622.25],
+    names: ["F3", "Ab3", "Bb3", "C4", "Eb4", "F4", "Ab4", "Bb4", "C5", "Eb5"]
+  },
+  dorian: {
+    // F3, G3, Ab3, Bb3, C4, D4, Eb4, F4, G4, C5 (不安定な音を省き美しい響きに厳選)
+    notes: [174.61, 196.00, 207.65, 233.08, 261.63, 293.66, 311.13, 349.23, 392.00, 523.25],
+    names: ["F3", "G3", "Ab3", "Bb3", "C4", "D4", "Eb4", "F4", "G4", "C5"]
+  },
+  ryukyu: {
+    // F3, A3, Bb3, C4, E4, F4, A4, Bb4, C5, E5
+    notes: [174.61, 220.00, 233.08, 261.63, 329.63, 349.23, 440.00, 466.16, 523.25, 659.25],
+    names: ["F3", "A3", "Bb3", "C4", "E4", "F4", "A4", "Bb4", "C5", "E5"]
+  },
+  lydian: {
+    // Ab3, Bb3, C4, D4, Eb4, G4, Ab4, Bb4, C5, G5
+    notes: [207.65, 233.08, 261.63, 293.66, 311.13, 392.00, 415.30, 466.16, 523.25, 783.99],
+    names: ["Ab3", "Bb3", "C4", "D4", "Eb4", "G4", "Ab4", "Bb4", "C5", "G5"]
+  }
+};
+
+// 8ステップごとに進行するおしゃれなコード進行 (Fm9 -> Dbmaj7 -> Ebsus4 -> Cm7)
+const CHORD_PROGRESSION = [
+  { name: "Fm9",     bass: 87.31,  chord: [174.61, 207.65, 261.63, 311.13, 392.00] },
+  { name: "Dbmaj7",  bass: 69.30,  chord: [138.59, 174.61, 207.65, 261.63] },
+  { name: "Eb6/9",   bass: 77.78,  chord: [155.56, 196.00, 233.08, 261.63, 349.23] },
+  { name: "Cm7",     bass: 65.41,  chord: [130.81, 155.56, 196.00, 233.08] }
+];
+
+let audioCtx = null;
+let masterGain = null;
+let delayNode = null;
+let isPlaying = false;
+let stepIndex = 0;
+let timerId = null;
+let particles = [];
+
+const playBtn = document.getElementById('playBtn');
+const resetBtn = document.getElementById('resetBtn');
+const bpmSlider = document.getElementById('bpmSlider');
+const bpmVal = document.getElementById('bpmVal');
+const scaleSelect = document.getElementById('scaleSelect');
+const genreSelect = document.getElementById('genreSelect');
+const digitDisplay = document.getElementById('digitDisplay');
+const noteDisplay = document.getElementById('noteDisplay');
+const chordDisplay = document.getElementById('chordDisplay');
+const piPast = document.getElementById('piPast');
+const piNow = document.getElementById('piNow');
+const piFuture = document.getElementById('piFuture');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+// オーディオ初期化（ステレオディレイ＆リバーブ風の空間処理付き）
+function initAudio() {
+  if (audioCtx) return;
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  audioCtx = new AudioContext();
+
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.65;
+
+  // 心地よい残響を作るディレイネットワーク
+  delayNode = audioCtx.createDelay();
+  delayNode.delayTime.value = 0.28;
+  const feedback = audioCtx.createGain();
+  feedback.gain.value = 0.35;
+  const delayFilter = audioCtx.createBiquadFilter();
+  delayFilter.type = 'lowpass';
+  delayFilter.frequency.value = 1800;
+
+  delayNode.connect(delayFilter);
+  delayFilter.connect(feedback);
+  feedback.connect(delayNode);
+  delayFilter.connect(masterGain);
+
+  masterGain.connect(audioCtx.destination);
+}
+
+// メロディ音（円周率の数字から生成）
+function playMelody(freq, digit, genre) {
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const subOsc = audioCtx.createOscillator();
+  const filter = audioCtx.createBiquadFilter();
+  const gain = audioCtx.createGain();
+
+  if (genre === 'chillhop') {
+    // ローズピアノ風の温かい音色
+    osc.type = 'triangle';
+    subOsc.type = 'sine';
+    subOsc.frequency.value = freq * 2; // 倍音
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1600, now);
+    filter.frequency.exponentialRampToValueAtTime(400, now + 0.45);
+  } else if (genre === 'synthwave') {
+    // キラキラしたプラックシンセ
+    osc.type = 'sawtooth';
+    subOsc.type = 'triangle';
+    subOsc.frequency.value = freq * 0.5;
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(3200, now);
+    filter.frequency.exponentialRampToValueAtTime(300, now + 0.3);
+  } else {
+    // 幻想的なベル・アンビエント
+    osc.type = 'sine';
+    subOsc.type = 'triangle';
+    subOsc.frequency.value = freq * 1.5;
+    filter.type = 'lowpass';
+    filter.frequency.value = 2200;
+  }
+
+  osc.frequency.setValueAtTime(freq, now);
+
+  const subGain = audioCtx.createGain();
+  subGain.gain.value = 0.2;
+
+  // 数字が「0」や「5」の時は少し強めのアクセントにする（音楽的な抑揚）
+  const velocity = (digit === 0 || digit === 5 || digit === 3) ? 0.32 : 0.2;
+  const release = genre === 'ambient' ? 0.9 : 0.42;
+
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(velocity, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + release);
+
+  osc.connect(filter);
+  subOsc.connect(subGain);
+  subGain.connect(filter);
+  filter.connect(gain);
+
+  gain.connect(masterGain);
+  gain.connect(delayNode); // 残響へ送る
+
+  osc.start(now);
+  subOsc.start(now);
+  osc.stop(now + release + 0.05);
+  subOsc.stop(now + release + 0.05);
+}
+
+// 温かいコードパッド＆ベース（音楽の土台）
+function playBacking(chordObj, genre) {
+  const now = audioCtx.currentTime;
+  const duration = (60 / bpmSlider.value) * 4;
+
+  // ベース音
+  const bassOsc = audioCtx.createOscillator();
+  const bassFilter = audioCtx.createBiquadFilter();
+  const bassGain = audioCtx.createGain();
+  bassOsc.type = genre === 'synthwave' ? 'sawtooth' : 'sine';
+  bassOsc.frequency.setValueAtTime(chordObj.bass, now);
+  bassFilter.type = 'lowpass';
+  bassFilter.frequency.value = genre === 'synthwave' ? 450 : 250;
+
+  bassGain.gain.setValueAtTime(0.001, now);
+  bassGain.gain.linearRampToValueAtTime(0.35, now + 0.05);
+  bassGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  bassOsc.connect(bassFilter);
+  bassFilter.connect(bassGain);
+  bassGain.connect(masterGain);
+  bassOsc.start(now);
+  bassOsc.stop(now + duration);
+
+  // コード和音（ふんわり包み込むパッド）
+  chordObj.chord.forEach(freq => {
+    const osc = audioCtx.createOscillator();
+    const filter = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    filter.type = 'lowpass';
+    filter.frequency.value = 900;
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.045, now + 0.3);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + duration);
+  });
+}
+
+// リズムドラム（キック＆ハイハット）
+function playDrum(step, genre) {
+  if (genre === 'ambient') return;
+  const now = audioCtx.currentTime;
+  const beat = step % 8;
+
+  // キック (0, 3, 4拍目など)
+  if (beat === 0 || (genre === 'chillhop' && beat === 5) || (genre === 'synthwave' && beat % 2 === 0)) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.frequency.setValueAtTime(130, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.12);
+    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  // スネア/クラップ (2, 6拍目)
+  if (beat === 2 || beat === 6) {
+    const bufferSize = audioCtx.sampleRate * 0.12;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1200;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(masterGain);
+    noise.start(now);
+  }
+
+  // ハイハット
+  if (beat % 2 === 1 || genre === 'synthwave') {
+    const bufferSize = audioCtx.sampleRate * 0.04;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 7000;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(masterGain);
+    noise.start(now);
+  }
+}
+
+// 1ステップごとの再生処理
+function tick() {
+  if (!isPlaying) return;
+
+  const digitChar = PI_DIGITS[stepIndex % PI_DIGITS.length];
+  const digit = parseInt(digitChar, 10);
+  const scaleObj = SCALES[scaleSelect.value];
+  const genre = genreSelect.value;
+
+  // 8ステップごとにコード進行をチェンジ
+  const chordIndex = Math.floor(stepIndex / 8) % CHORD_PROGRESSION.length;
+  const currentChord = CHORD_PROGRESSION[chordIndex];
+  if (stepIndex % 8 === 0) {
+    playBacking(currentChord, genre);
+    chordDisplay.textContent = `CHORD: ${currentChord.name}`;
+  }
+
+  // 音楽的な「間（休符）」を作る：連続して同じ数字が出た時は2回目を伸ばす（休符にする）
+  const prevDigitChar = stepIndex > 0 ? PI_DIGITS[(stepIndex - 1) % PI_DIGITS.length] : null;
+  const isHold = (digitChar === prevDigitChar && stepIndex % 2 === 1);
+
+  if (!isHold) {
+    const freq = scaleObj.notes[digit];
+    playMelody(freq, digit, genre);
+    noteDisplay.textContent = `${scaleObj.names[digit]} (${freq.toFixed(0)}Hz)`;
+    spawnVisualPulse(digit);
+  } else {
+    noteDisplay.textContent = `~ SUSTAIN ~`;
+  }
+
+  playDrum(stepIndex, genre);
+
+  // UI更新
+  digitDisplay.textContent = digitChar;
+  digitDisplay.style.transform = isHold ? 'scale(0.95)' : 'scale(1.18)';
+  setTimeout(() => { digitDisplay.style.transform = 'scale(1)'; }, 90);
+
+  const pastStart = Math.max(0, stepIndex - 14);
+  let pastStr = PI_DIGITS.slice(pastStart, stepIndex);
+  if (pastStart === 0 && stepIndex > 0) pastStr = "3." + pastStr.slice(1);
+  piPast.textContent = pastStr;
+  piNow.textContent = stepIndex === 0 ? "3." : digitChar;
+  piFuture.textContent = PI_DIGITS.slice(stepIndex + 1, stepIndex + 26);
+
+  stepIndex++;
+  const intervalMs = (60 / bpmSlider.value) * 500; // 8分音符のテンポ
+  timerId = setTimeout(tick, intervalMs);
+}
+
+// ビジュアライザー演出
+function resizeCanvas() {
+  const wrap = document.getElementById('visWrap');
+  canvas.width = wrap.clientWidth;
+  canvas.height = wrap.clientHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function spawnVisualPulse(digit) {
+  const hue = (digit * 36 + 180) % 360;
+  particles.push({
+    radius: 25,
+    maxRadius: Math.max(canvas.width, canvas.height) * 0.65,
+    alpha: 0.9,
+    color: `hsl(${hue}, 100%, 60%)`,
+    digit: digit
+  });
+}
+
+function drawVisualizer() {
+  ctx.fillStyle = 'rgba(5, 5, 10, 0.22)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+
+  // 10個の音階ノードを円周上に配置
+  const ringRadius = Math.min(cx, cy) * 0.72;
+  for (let i = 0; i < 10; i++) {
+    const angle = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const x = cx + Math.cos(angle) * ringRadius;
+    const y = cy + Math.sin(angle) * ringRadius;
+    const active = parseInt(digitDisplay.textContent, 10) === i && isPlaying;
+
+    ctx.beginPath();
+    ctx.arc(x, y, active ? 9 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = active ? '#00f3ff' : 'rgba(255, 255, 255, 0.2)';
+    ctx.fill();
+  }
+
+  // 波紋アニメーション
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.radius += 4.5;
+    p.alpha -= 0.018;
+
+    if (p.alpha <= 0) {
+      particles.splice(i, 1);
+      continue;
+    }
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, p.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = p.color;
+    ctx.globalAlpha = p.alpha;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  requestAnimationFrame(drawVisualizer);
+}
+drawVisualizer();
+
+// イベントリスナー
+playBtn.addEventListener('click', () => {
+  initAudio();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  isPlaying = !isPlaying;
+  if (isPlaying) {
+    playBtn.textContent = '⏸ PAUSE';
+    playBtn.classList.add('playing');
+    tick();
+  } else {
+    playBtn.textContent = '▶ RESUME';
+    playBtn.classList.remove('playing');
+    clearTimeout(timerId);
+  }
+});
+
+resetBtn.addEventListener('click', () => {
+  isPlaying = false;
+  clearTimeout(timerId);
+  stepIndex = 0;
+  playBtn.textContent = '▶ PLAY π HARMONY';
+  playBtn.classList.remove('playing');
+  digitDisplay.textContent = '3';
+  noteDisplay.textContent = 'READY';
+  chordDisplay.textContent = 'CHORD: Fm9';
+  piPast.textContent = '';
+  piNow.textContent = '3';
+  piFuture.textContent = '.141592653589793238462643383279...';
+});
+
+bpmSlider.addEventListener('input', (e) => {
+  bpmVal.textContent = e.target.value;
+});
+</script>
+</body>
+</html>
+
+
